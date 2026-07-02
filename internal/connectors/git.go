@@ -41,10 +41,27 @@ func PrepareBranch(repoPath string, ticketKey string) (string, error) {
 		return "", err
 	}
 
-	if output, err := RunGit(repoPath, "checkout", "-b", branchName); err != nil {
+	if output, err := RunGit(repoPath, "checkout", "-B", branchName); err != nil {
 		log.Println("Git checkout error", err, output)
 		return "", err
 	}
 
 	return RunGit(repoPath, "status")
+}
+
+func CommitChanges(repoPath string, ticketKey string) (string, error) {
+	if _, err := RunGit(repoPath, "add", "-A"); err != nil {
+		return "", err
+	}
+
+	status, err := RunGit(repoPath, "status", "--porcelain", "--untracked-files=all")
+	if err != nil {
+		return "", err
+	}
+	if status == "" {
+		log.Println("No changes to commit")
+		return "nothing to commit", nil
+	}
+
+	return RunGit(repoPath, "commit", "-m", fmt.Sprintf("ATP-%s: apply changes from Hermes", ticketKey))
 }

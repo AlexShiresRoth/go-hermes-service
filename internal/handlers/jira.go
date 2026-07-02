@@ -31,39 +31,27 @@ func getTicket(key string) JiraIssue {
 
 	ticket.Key = key
 	ticket.Title = "Test Ticket"
-	ticket.Description = "Change the color of all paragraph elements to red"
+	ticket.Description = "Change the color of paragraph elements to blue, and all heading elements to be gold"
 
 	return ticket
 }
 
 func buildPrompt(ticket JiraIssue, repoPath string) (string, error) {
-	guidelines, err := os.ReadFile("prompts/iris-frontend/coding-guidelines.md")
-
-	if err != nil {
-		return "", err
-	}
-
-	architecture, err := os.ReadFile("prompts/iris-frontend/architecture.md")
-
-	if err != nil {
-		return "", err
-	}
-
 	return fmt.Sprintf(`
-IMPORTANT: You are working exclusively inside the repository at %s.
-Only read and modify files within that directory. Do not search or edit files outside of it.
+You are a senior frontend engineer. Make the following code change inside the repository at %s.
 
-%s
-%s
+Rules:
+- Only edit files under %s
+- Use search_files with path="%s" to find files
+- After every edit, verify with the terminal tool that the change is on disk
+
 JIRA
 Title:
 %s
 Description:
 %s
 `,
-		repoPath,
-		guidelines,
-		architecture,
+		repoPath, repoPath, repoPath,
 		ticket.Title,
 		ticket.Description), nil
 
@@ -78,16 +66,19 @@ func processTicket(key string, repoPath string) (string, error) {
 }
 
 func executeHermes(prompt string, repoPath string) (string, error) {
-
 	cmd := exec.Command(
 		"hermes",
-		"chat",
-		"-q", prompt,
-		"--quiet", // suppress banner/spinner/tool previews
-		"--yolo",  // skip dangerous command approval prompts (needed for unattended code changes)
+		"-z", prompt,
+		"--yolo",
 	)
 
 	cmd.Dir = repoPath
+	cmd.Stdin = nil
+	cmd.Env = append(os.Environ(),
+		"TERM=dumb",
+		"HERMES_REPO_ROOT="+repoPath,
+		"HERMES_PROFILE=ai-services",
+	)
 
 	output, err := cmd.CombinedOutput()
 
@@ -144,14 +135,13 @@ func JiraWebhookHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		status, err := git.RunGit(repoPath, "status")
-
+		commit, err := git.CommitChanges(repoPath, webhook.Issue.Key)
 		if err != nil {
-			log.Println("Error getting status", err)
+			log.Println("Error committing changes", err)
 			return
 		}
 
-		log.Println("Status after execution", status)
+		log.Println("Commit result", commit)
 	}()
 
 	w.WriteHeader(http.StatusAccepted)
