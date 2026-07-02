@@ -1,0 +1,50 @@
+package git
+
+import (
+	"fmt"
+	"log"
+	"os/exec"
+)
+
+func RunGit(repoPath string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = repoPath
+
+	output, err := cmd.CombinedOutput()
+
+	if err != nil {
+		log.Println("Git error", err)
+		return "", err
+	}
+
+	log.Println("Git output", string(output))
+
+	return string(output), nil
+}
+
+func PrepareBranch(repoPath string, ticketKey string) (string, error) {
+	branchName := fmt.Sprintf("ATP-%s", ticketKey)
+	log.Println("Preparing branch", repoPath, ticketKey)
+
+	if output, err := RunGit(repoPath, "fetch", "origin"); err != nil {
+		log.Println("Git fetch error", err, output)
+		return "", err
+	}
+
+	if output, err := RunGit(repoPath, "checkout", "main"); err != nil {
+		log.Println("Git checkout error", err, output)
+		return "", err
+	}
+
+	if output, err := RunGit(repoPath, "pull", "origin", "main"); err != nil {
+		log.Println("Git pull error", err, output)
+		return "", err
+	}
+
+	if output, err := RunGit(repoPath, "checkout", "-b", branchName); err != nil {
+		log.Println("Git checkout error", err, output)
+		return "", err
+	}
+
+	return RunGit(repoPath, "status")
+}
