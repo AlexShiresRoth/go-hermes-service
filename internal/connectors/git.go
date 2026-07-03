@@ -1,4 +1,4 @@
-package git
+package connectors
 
 import (
 	"fmt"
@@ -36,8 +36,8 @@ func PrepareBranch(repoPath string, ticketKey string) (string, error) {
 		return "", err
 	}
 
-	if output, err := RunGit(repoPath, "pull", "origin", "main"); err != nil {
-		log.Println("Git pull error", err, output)
+	if output, err := RunGit(repoPath, "reset", "--hard", "origin/main"); err != nil {
+		log.Println("Git reset error", err, output)
 		return "", err
 	}
 
