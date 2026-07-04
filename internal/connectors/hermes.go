@@ -10,8 +10,14 @@ import (
 )
 
 func BuildPrompt(ticket models.JiraIssue, repoPath string) (string, error) {
-	projectCtx := helpers.ReadContextFile(repoPath, "hermes/projects/new-iris-frontend.md")
-	promptCtx := helpers.ReadContextFile(repoPath, "hermes/prompts/new-iris-frontend.md")
+	var projectCtxPath string = os.Getenv("PROJECT_CONTEXT_PATH")
+	var promptCtxPath string = os.Getenv("PROMPT_CONTEXT_PATH")
+	projectCtx := helpers.ReadContextFile(repoPath, projectCtxPath)
+	promptCtx := helpers.ReadContextFile(repoPath, promptCtxPath)
+
+	if projectCtx == "" || promptCtx == "" {
+		return "", fmt.Errorf("project context or prompt context not found")
+	}
 
 	return fmt.Sprintf(`%s
 
