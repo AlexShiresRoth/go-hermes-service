@@ -12,23 +12,20 @@ import (
 )
 
 // this is a mock function to get a ticket from the Jira API
-func getTicket(key string, title string, description string) models.JiraIssue {
+func getTicket(key string, summary string, description string) models.JiraIssue {
 	var ticket models.JiraIssue
 
-	ticket.Key = key
-	ticket.Title = title
+	ticket.IssueID = key
+	ticket.Summary = summary
 	ticket.Description = description
 
 	return ticket
 }
 
-func processTicket(key string, title string, description string, repoPath string) (string, error) {
+func processTicket(key string, summary string, description string) (string, error) {
 	log.Println("Processing ticket", key)
-
-	ticket := getTicket(key, title, description)
-
-	return hermes.BuildPrompt(ticket, repoPath)
-
+	ticket := getTicket(key, summary, description)
+	return hermes.BuildPrompt(ticket)
 }
 
 func JiraWebhookHandler(w http.ResponseWriter, r *http.Request) {
@@ -36,7 +33,7 @@ func JiraWebhookHandler(w http.ResponseWriter, r *http.Request) {
 
 	var repoPath string = os.Getenv("HERMES_REPO_PATH")
 
-	var webhook models.JiraWebhook
+	var webhook models.JiraIssue
 
 	body, err := io.ReadAll(r.Body)
 
@@ -53,9 +50,9 @@ func JiraWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Println("Webhook key received", webhook.Issue.Key)
+	log.Println("Webhook key received", webhook.IssueID)
 
-	prompt, err := processTicket(webhook.Issue.Key, webhook.Issue.Title, webhook.Issue.Description, repoPath)
+	prompt, err := processTicket(webhook.IssueID, webhook.Summary, webhook.Description)
 
 	if err != nil {
 		log.Println("Error processing ticket", err)
@@ -64,7 +61,7 @@ func JiraWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	go func() {
-		if _, err := git.PrepareBranch(repoPath, webhook.Issue.Key); err != nil {
+		if _, err := git.PrepareBranch(repoPath, webhook.IssueID); err != nil {
 			log.Println("Error preparing branch", err)
 			return
 		}
@@ -74,7 +71,7 @@ func JiraWebhookHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		commit, err := git.CommitChanges(repoPath, webhook.Issue.Key)
+		commit, err := git.CommitChanges(repoPath, webhook.IssueID)
 
 		if err != nil {
 			log.Println("Error committing changes", err)

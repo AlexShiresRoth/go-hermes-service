@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"ai-services/internal/helpers"
 	"ai-services/internal/types/models"
 	"fmt"
 	"log"
@@ -9,31 +8,9 @@ import (
 	"os/exec"
 )
 
-func BuildPrompt(ticket models.JiraIssue, repoPath string) (string, error) {
-	var projectCtxPath string = os.Getenv("PROJECT_CONTEXT_PATH")
-	var promptCtxPath string = os.Getenv("PROMPT_CONTEXT_PATH")
-	projectCtx := helpers.ReadContextFile(repoPath, projectCtxPath)
-	promptCtx := helpers.ReadContextFile(repoPath, promptCtxPath)
-
-	if projectCtx == "" || promptCtx == "" {
-		return "", fmt.Errorf("project context or prompt context not found")
-	}
-
-	return fmt.Sprintf(`%s
-
-%s
-
-Your working directory is %s. Before doing anything else, run this terminal command to confirm your location:
-cd %s
-
-JIRA ticket to implement:
-Title: %s
-Description: %s
-`,
-		projectCtx, promptCtx,
-		repoPath, repoPath,
-		ticket.Title,
-		ticket.Description), nil
+func BuildPrompt(ticket models.JiraIssue) (string, error) {
+	return fmt.Sprintf("Implement this Jira ticket:\nID: %s\nSummary: %s\nDescription: %s",
+		ticket.IssueID, ticket.Summary, ticket.Description), nil
 }
 
 func ExecuteHermes(prompt string, repoPath string) (string, error) {

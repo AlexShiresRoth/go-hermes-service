@@ -23,7 +23,7 @@ func RunGit(repoPath string, args ...string) (string, error) {
 }
 
 func PrepareBranch(repoPath string, ticketKey string) (string, error) {
-	branchName := fmt.Sprintf("ATP-%s", ticketKey)
+	branchName := fmt.Sprintf("%s", ticketKey)
 	log.Println("Preparing branch", repoPath, ticketKey)
 
 	if output, err := RunGit(repoPath, "fetch", "origin"); err != nil {
@@ -63,5 +63,5 @@ func CommitChanges(repoPath string, ticketKey string) (string, error) {
 		return "nothing to commit", nil
 	}
 
-	return RunGit(repoPath, "commit", "-m", fmt.Sprintf("ATP-%s: apply changes from Hermes", ticketKey))
+	return RunGit(repoPath, "commit", "-m", fmt.Sprintf("%s: apply changes from Hermes", ticketKey))
 }
