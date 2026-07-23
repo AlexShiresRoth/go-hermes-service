@@ -3,6 +3,40 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 
+interface ADFNode {
+  type?: string;
+  text?: string;
+  content?: ADFNode[];
+}
+
+interface JiraComment {
+  body?: ADFNode;
+}
+
+interface JiraIssue {
+  key: string;
+  fields: {
+    summary?: string;
+    status?: { name?: string };
+    issuetype?: { name?: string };
+    created?: string;
+    updated?: string;
+    labels?: string[];
+    customfield_10036?: number | null;
+    comment?: { comments?: JiraComment[] };
+  };
+}
+
+interface BitbucketPR {
+  id: number;
+  title?: string;
+  description?: string;
+  state?: string;
+  source?: { branch?: { name?: string } };
+  links?: { html?: { href?: string } };
+  comment_count?: number;
+}
+
 const JIRA_BASE_URL = process.env.JIRA_BASE_URL;
 const JIRA_EMAIL = process.env.JIRA_EMAIL;
 const JIRA_API_TOKEN = process.env.JIRA_API_TOKEN;
@@ -57,8 +91,8 @@ async function fetchHermesPRs() {
     },
   );
   const data = await res.json();
-  return (data.values || []).filter(
-    (pr: any) =>
+  return (data.values as BitbucketPR[] || []).filter(
+    (pr) =>
       pr.title?.startsWith("[Hermes]") ||
       (pr.description || "").includes("[hermes-created]"),
   );
@@ -78,7 +112,7 @@ async function fetchPRCommitCount(prId: number): Promise<number> {
   return Math.max(0, total - 1);
 }
 
-function extractTextFromADF(node: any): string {
+function extractTextFromADF(node: ADFNode | undefined): string {
   if (!node) return "";
   if (node.type === "text") return node.text || "";
   return (node.content || []).map(extractTextFromADF).join(" ");
@@ -91,7 +125,7 @@ export async function GET() {
       fetchHermesPRs(),
     ]);
 
-    const prMap: Record<string, any> = {};
+    const prMap: Record<string, BitbucketPR> = {};
     for (const pr of hermesPRs) {
       const branch = pr.source?.branch?.name || "";
       const match = branch.match(/ATP-\d+/);
@@ -100,12 +134,12 @@ export async function GET() {
 
     const implementationModel = getImplementationModel();
     const tickets = await Promise.all(
-      (jiraData.issues || []).map(async (issue: any) => {
+      (jiraData.issues as JiraIssue[] || []).map(async (issue) => {
         const key = issue.key;
         const fields = issue.fields;
         const pr = prMap[key];
         const comments = fields.comment?.comments || [];
-        const hermesComments = comments.filter((c: any) =>
+        const hermesComments = comments.filter((c: JiraComment) =>
           extractTextFromADF(c.body).includes("Hermes has"),
         );
         const revisions = pr ? await fetchPRCommitCount(pr.id) : 0;
@@ -130,7 +164,8 @@ export async function GET() {
     );
 
     return NextResponse.json({ tickets, hermesPRCount: hermesPRs.length });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

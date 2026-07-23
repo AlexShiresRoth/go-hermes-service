@@ -32,7 +32,7 @@ function getCronHistory() {
       WHERE source = 'cron'
       ORDER BY started_at DESC
       LIMIT 100
-    `).all() as any[];
+    `).all() as { session_id: string | null; title: string | null; started_at: number | null; ended_at: number | null; message_count: number | null }[];
 
     db.close();
 
@@ -53,7 +53,7 @@ function getCronHistory() {
         status: "ok",
       };
     });
-  } catch (e: any) {
+  } catch {
     return [];
   }
 }
