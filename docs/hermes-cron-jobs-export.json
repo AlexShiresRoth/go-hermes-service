@@ -1,0 +1,220 @@
+{
+  "jobs": [
+    {
+      "id": "d95ad7b503bc",
+      "name": "jira-ai-ready",
+      "prompt": "Poll Jira for Story, Task, or Bug tickets (non-subtask) with the label `ai_ready` and status \"To Do\", then process all tickets concurrently using git worktrees.\n\nJira and Bitbucket credentials are in /Users/alexroth/projects/agora/ai-services/.env \u2014 load them with:\n  source /Users/alexroth/projects/agora/ai-services/.env\n\nIMPORTANT: Never use python3 heredocs (python3 << 'EOF'). Always write Python scripts to a file using write_file tool, then run with: python3 /tmp/script.py\n\nStep 1 \u2014 fetch tickets. Save response to a temp file:\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"$JIRA_BASE_URL/rest/api/3/search/jql\" \\\n    -d '{\"jql\":\"labels = ai_ready AND status = \\\"To Do\\\" AND issuetype in (Story, Task, Bug) AND issuetype not in subTaskIssueTypes()\",\"fields\":[\"summary\",\"description\",\"status\",\"labels\",\"issuetype\"],\"maxResults\":10}' \\\n    -o /tmp/jira_tickets.json\n  Use read_file to read /tmp/jira_tickets.json and parse the JSON directly.\n  If no tickets found, exit silently with [SILENT].\n\nStep 2 \u2014 for each ticket, transition to \"In Progress\" (id 21) and add \"hermes\" label:\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}/transitions\" \\\n    -d '{\"transition\":{\"id\":\"21\"}}' -o /dev/null\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X PUT \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}\" \\\n    -d '{\"update\":{\"labels\":[{\"add\":\"hermes\"}]}}' -o /dev/null\n\nStep 3 \u2014 for each ticket, create a git worktree and start Hermes concurrently:\n  cd /Users/alexroth/projects/agora/af-hermes\n  git fetch origin\n\n  For each ticket key:\n    git worktree add /tmp/hermes-wt-ATP-{key} -b ATP-{key} origin/main\n    cd /tmp/hermes-wt-ATP-{key}\n    TERMINAL_CWD=/tmp/hermes-wt-ATP-{key} \\\n      hermes --profile ai-services --ignore-rules -z \"Implement this Jira ticket:\\nTitle: {summary}\\nDescription: {description}\" --yolo > /tmp/hermes-out-ATP-{key}.txt 2>&1 &\n    echo $! > /tmp/hermes-pid-ATP-{key}.txt\n\nStep 4 \u2014 wait for all Hermes processes to complete.\n\nStep 5 \u2014 for each ticket, commit and push:\n  cd /tmp/hermes-wt-ATP-{key}\n  git rm --cached **/*.tsbuildinfo 2>/dev/null || true\n  git add -A\n  git diff --staged --quiet || git commit -m \"ATP-{key}: apply changes from Hermes\"\n  git push origin :ATP-{key} 2>/dev/null || true\n  git push origin ATP-{key}\n\nStep 6 \u2014 for each ticket, create a Bitbucket PR with reviewers:\n  curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests\" \\\n    -d \"{\\\"title\\\":\\\"[Hermes] ATP-{key}: {summary}\\\",\\\"source\\\":{\\\"branch\\\":{\\\"name\\\":\\\"ATP-{key}\\\"}},\\\"destination\\\":{\\\"branch\\\":{\\\"name\\\":\\\"main\\\"}},\\\"description\\\":\\\"[hermes-created]\\n\\n{pr_description}\\\",\\\"reviewers\\\":[{\\\"uuid\\\":\\\"{36595ece-5674-45ae-be54-82b6a2610a34}\\\"},{\\\"uuid\\\":\\\"{ca2347e9-40d4-4929-a506-0145d616edce}\\\"},{\\\"uuid\\\":\\\"{845a570b-acd9-41c1-a0df-32dcf7f04f9a}\\\"},{\\\"uuid\\\":\\\"{016f900b-0d2e-4411-91ee-3b845f225471}\\\"},{\\\"uuid\\\":\\\"{c412031e-cf3a-4815-8cb4-bca53a6ab3a3}\\\"},{\\\"uuid\\\":\\\"{3704e72e-dd5a-4152-85d8-3c530f5f4c35}\\\"}]}\" \\\n    -o /tmp/pr-ATP-{key}.json\n  Use read_file to read /tmp/pr-ATP-{key}.json and extract the PR URL from links.html.href.\n\nStep 7 \u2014 for each ticket, update Jira (comment PR link, transition to \"Code Review\" id 41, remove ai_ready label):\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}/comment\" \\\n    -d '{\"body\":{\"type\":\"doc\",\"version\":1,\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hermes has implemented this ticket. PR: {pr_url}\"}]}]}}' -o /dev/null\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}/transitions\" \\\n    -d '{\"transition\":{\"id\":\"41\"}}' -o /dev/null\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X PUT \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}\" \\\n    -d '{\"update\":{\"labels\":[{\"remove\":\"ai_ready\"}]}}' -o /dev/null\n\nStep 8 \u2014 clean up worktrees:\n  cd /Users/alexroth/projects/agora/af-hermes\n  git worktree remove /tmp/hermes-wt-ATP-{key} --force 2>/dev/null || true\n\nStep 9 \u2014 send a single Slack notification:\n  hermes send -t \"slack:C0BFN5NA34N\" \"\u2705 Hermes processed {N} tickets:\\n{list of \u2022 ATP-key: summary \u2192 pr_url}\"\n\nIf there are no tickets, exit silently with no output.\n",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "provider_snapshot": "custom",
+      "model_snapshot": "anthropic/claude-sonnet-4-6",
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "interval",
+        "minutes": 360,
+        "display": "every 360m"
+      },
+      "schedule_display": "every 360m",
+      "repeat": {
+        "times": null,
+        "completed": 200
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-07-06T12:06:53.949957-04:00",
+      "next_run_at": "2026-07-17T16:42:39.069106-04:00",
+      "last_run_at": "2026-07-17T09:06:05.054396-04:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "local",
+      "origin": null,
+      "enabled_toolsets": [
+        "terminal",
+        "file"
+      ],
+      "workdir": null,
+      "fire_claim": null
+    },
+    {
+      "id": "31bf8ab24708",
+      "name": "jira-ai-ready-bugfix",
+      "prompt": "Poll Jira for Bug or Sub-task tickets with the label `ai_ready` and status \"To Do\", then process all tickets concurrently using git worktrees.\n\nJira and Bitbucket credentials are in /Users/alexroth/projects/agora/ai-services/.env \u2014 load them with:\n  source /Users/alexroth/projects/agora/ai-services/.env\n\nIMPORTANT: Never use python3 heredocs (python3 << 'EOF'). Always write Python scripts to a file using write_file tool, then run with: python3 /tmp/script.py\n\nStep 1 \u2014 fetch tickets. Include reporter field:\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"$JIRA_BASE_URL/rest/api/3/search/jql\" \\\n    -d '{\"jql\":\"labels = ai_ready AND status = \\\"To Do\\\" AND issuetype in (Bug, \\\"Sub-task\\\", \\\"Bug Sub-task\\\", \\\"Bug Subtask\\\", subTaskIssueTypes())\",\"fields\":[\"summary\",\"description\",\"status\",\"labels\",\"issuetype\",\"parent\",\"reporter\"],\"maxResults\":10}' \\\n    -o /tmp/jira_tickets.json\n  Use read_file to read /tmp/jira_tickets.json and parse the JSON directly.\n  If no tickets found, exit silently with [SILENT].\n\nStep 2 \u2014 for each ticket, transition to \"In Progress\" (id 21) and add \"hermes\" label:\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}/transitions\" \\\n    -d '{\"transition\":{\"id\":\"21\"}}' -o /dev/null\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X PUT \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}\" \\\n    -d '{\"update\":{\"labels\":[{\"add\":\"hermes\"}]}}' -o /dev/null\n\nStep 3 \u2014 for each ticket, determine base branch and create worktree:\n  cd /Users/alexroth/projects/agora/af-hermes\n  git fetch origin\n\n  For each ticket:\n    git ls-remote --exit-code --heads origin ATP-{parent_key}\n    If exit 0: DEST_BRANCH=ATP-{parent_key}\n    If non-zero: DEST_BRANCH=main\n\n    git ls-remote --exit-code --heads origin ATP-{key}\n    If exit 0 (branch exists \u2014 QE retry):\n      git worktree add /tmp/hermes-wt-ATP-{key} origin/ATP-{key}\n      cd /tmp/hermes-wt-ATP-{key}\n      git checkout -B ATP-{key}\n      RETRY=true\n    If non-zero (new ticket):\n      git worktree add /tmp/hermes-wt-ATP-{key} -b ATP-{key} origin/$DEST_BRANCH\n      RETRY=false\n\n    TERMINAL_CWD=/tmp/hermes-wt-ATP-{key} \\\n      hermes --profile ai-services --ignore-rules -z \"Fix this bug/subtask on branch $DEST_BRANCH:\\nTitle: {summary}\\nDescription: {description}\" --yolo > /tmp/hermes-out-ATP-{key}.txt 2>&1 &\n    echo \"$!:$DEST_BRANCH:{reporter_email}:$RETRY\" > /tmp/hermes-pid-ATP-{key}.txt\n\nStep 4 \u2014 wait for all Hermes processes to complete.\n\nStep 5 \u2014 for each ticket, commit and push:\n  cd /tmp/hermes-wt-ATP-{key}\n  git rm --cached **/*.tsbuildinfo 2>/dev/null || true\n  git add -A\n  git diff --staged --quiet || git commit -m \"ATP-{key}: apply bugfix from Hermes\"\n  git push origin ATP-{key}\n\nStep 6 \u2014 for each ticket, create PR if new, or fetch existing PR URL if retry:\n  If RETRY=false:\n    curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n      \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests\" \\\n      -d \"{\\\"title\\\":\\\"[Hermes] ATP-{key}: {summary}\\\",\\\"source\\\":{\\\"branch\\\":{\\\"name\\\":\\\"ATP-{key}\\\"}},\\\"destination\\\":{\\\"branch\\\":{\\\"name\\\":\\\"$DEST_BRANCH\\\"}},\\\"description\\\":\\\"[hermes-created]\\n\\n{pr_description}\\\",\\\"reviewers\\\":[{\\\"uuid\\\":\\\"{36595ece-5674-45ae-be54-82b6a2610a34}\\\"},{\\\"uuid\\\":\\\"{ca2347e9-40d4-4929-a506-0145d616edce}\\\"},{\\\"uuid\\\":\\\"{845a570b-acd9-41c1-a0df-32dcf7f04f9a}\\\"},{\\\"uuid\\\":\\\"{016f900b-0d2e-4411-91ee-3b845f225471}\\\"},{\\\"uuid\\\":\\\"{c412031e-cf3a-4815-8cb4-bca53a6ab3a3}\\\"},{\\\"uuid\\\":\\\"{3704e72e-dd5a-4152-85d8-3c530f5f4c35}\\\"}]}\" \\\n      -o /tmp/pr-ATP-{key}.json\n  If RETRY=true:\n    curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" \\\n      \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests?state=OPEN&q=source.branch.name%3D%22ATP-{key}%22\" \\\n      -o /tmp/pr-ATP-{key}.json\n  Use read_file to extract PR URL.\n\nStep 7 \u2014 for each ticket, update Jira:\n  Comment text: if RETRY \"Hermes has applied a further fix. PR: {pr_url}\" else \"Hermes has implemented this fix. PR: {pr_url}\"\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}/comment\" \\\n    -d '{\"body\":{\"type\":\"doc\",\"version\":1,\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"{comment_text}\"}]}]}}' -o /dev/null\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}/transitions\" \\\n    -d '{\"transition\":{\"id\":\"41\"}}' -o /dev/null\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X PUT \\\n    \"$JIRA_BASE_URL/rest/api/3/issue/{key}\" \\\n    -d '{\"update\":{\"labels\":[{\"remove\":\"ai_ready\"}]}}' -o /dev/null\n\nStep 8 \u2014 clean up worktrees:\n  cd /Users/alexroth/projects/agora/af-hermes\n  git worktree remove /tmp/hermes-wt-ATP-{key} --force 2>/dev/null || true\n\nStep 9 \u2014 for each ticket, DM the reporter:\n  source ~/.hermes/.env\n  curl -s \"https://slack.com/api/users.lookupByEmail?email={reporter_email}\" \\\n    -H \"Authorization: Bearer $SLACK_BOT_TOKEN\" \\\n    -o /tmp/slack_user_{key}.json\n  Use read_file to extract user.id. If found:\n  hermes send -t \"slack:{slack_user_id}\" \"\ud83d\udc1b Hey! Hermes has fixed the bug you reported: *{key}* \u2014 {summary}\\nPR: {pr_url}\"\n\nStep 10 \u2014 send summary notifications:\n  hermes send -t \"slack:C0BH5UED8FP\" \"\ud83d\udc1b *{N} bugfix PRs ready for QA review:*\\n{list of \u2022 ATP-key: summary \u2192 pr_url}\"\n  hermes send -t \"slack:C0BFN5NA34N\" \"\ud83d\udc1b Hermes processed {N} bugfix tickets:\\n{list of \u2022 ATP-key: pr_url}\"\n\nIf there are no tickets, exit silently with no output.\n",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "provider_snapshot": "custom",
+      "model_snapshot": "anthropic/claude-sonnet-4-6",
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "interval",
+        "minutes": 360,
+        "display": "every 360m"
+      },
+      "schedule_display": "every 360m",
+      "repeat": {
+        "times": null,
+        "completed": 130
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-07-08T10:32:44.220209-04:00",
+      "next_run_at": "2026-07-17T16:42:40.077500-04:00",
+      "last_run_at": "2026-07-17T09:06:08.962871-04:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "local",
+      "origin": null,
+      "enabled_toolsets": [
+        "terminal",
+        "file"
+      ],
+      "workdir": null,
+      "fire_claim": null
+    },
+    {
+      "id": "f84ab16dd814",
+      "name": "bitbucket-pr-comments",
+      "prompt": "Poll Bitbucket for open PRs created by Hermes (identified by [hermes-created] in the description OR title starting with [Hermes]) and address any unresolved review comments that require code changes.\n\nCredentials are in /Users/alexroth/projects/agora/ai-services/.env \u2014 load them with:\n  source /Users/alexroth/projects/agora/ai-services/.env\n\nIMPORTANT: Never use python3 heredocs (python3 << 'EOF'). Always write Python scripts to a file using write_file tool, then run with: python3 /tmp/script.py\n\nStep 1 \u2014 fetch all open PRs and save to file:\n  curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" \\\n    \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests?state=OPEN&pagelen=50\" \\\n    -o /tmp/bb_prs.json\n\n  Use write_file to write a Python script to /tmp/parse_prs.py that:\n  - Reads /tmp/bb_prs.json\n  - Filters PRs where title starts with \"[Hermes]\" or description contains \"[hermes-created]\"\n  - Prints each matching PR's id, title, source branch, destination branch\n  Then run: python3 /tmp/parse_prs.py\n\nStep 2 \u2014 for each Hermes PR, fetch its comments:\n  curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" \\\n    \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests/{pr_id}/comments?pagelen=50\" \\\n    -o /tmp/bb_pr_{pr_id}_comments.json\n\n  Use write_file to write a Python script to /tmp/parse_comments.py that:\n  - Reads the comments file\n  - Skips: deleted, resolved, by Alex Rothenberg, already-replied-to by Alex Rothenberg,\n    purely positive (LGTM/looks good/approved/nice/thanks/+1), acknowledgements (fixed/done/will remove),\n    pure questions (was it changed/what's that/weird), @mentions-only\n  - Keeps comments requesting a code change\n  - Prints actionable comments with id, file path, line, content\n  Then run: python3 /tmp/parse_comments.py\n\nStep 3 \u2014 for each actionable comment, check out the PR branch and have Hermes address it:\n  cd /Users/alexroth/projects/agora/af-hermes\n  git fetch origin\n  git checkout -B {source_branch} origin/{source_branch}\n  TERMINAL_CWD=/Users/alexroth/projects/agora/af-hermes \\\n    hermes --profile ai-services --ignore-rules -z \"Address this PR review comment on branch {source_branch}:\\nFile: {file_path} (line {line})\\nComment: {comment_text}\\nContext: This is PR '{pr_title}' \u2014 make the minimal change needed to address the reviewer's feedback.\" --yolo\n  git add -A\n  git diff --staged --quiet || git commit -m \"Address PR review comment: {short_comment_summary}\"\n\nStep 4 \u2014 push the updated branch:\n  git push origin {source_branch}\n\nStep 5 \u2014 reply to the comment on Bitbucket:\n  curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests/{pr_id}/comments\" \\\n    -d \"{\\\"content\\\":{\\\"raw\\\":\\\"\u2705 Addressed: {brief_description}\\\"},\\\"parent\\\":{\\\"id\\\":{comment_id}}}\" \\\n    -o /dev/null\n\nStep 6 \u2014 after processing all PRs send a Slack notification:\n  hermes send -t \"slack:C0BFN5NA34N\" \"\ud83d\udcac PR review comments addressed:\\n{summary}\"\n\nIf there are no actionable comments across all Hermes PRs, exit silently with no output.\n",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "provider_snapshot": "custom",
+      "model_snapshot": "anthropic/claude-sonnet-4-6",
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "interval",
+        "minutes": 120,
+        "display": "every 120m"
+      },
+      "schedule_display": "every 120m",
+      "repeat": {
+        "times": null,
+        "completed": 129
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-07-09T10:50:09.905852-04:00",
+      "next_run_at": "2026-07-17T12:42:41.087390-04:00",
+      "last_run_at": "2026-07-17T09:08:52.866626-04:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "local",
+      "origin": null,
+      "enabled_toolsets": [
+        "terminal",
+        "file"
+      ],
+      "workdir": null,
+      "fire_claim": null
+    },
+    {
+      "id": "6ba5bf432885",
+      "name": "bitbucket-pr-approvals",
+      "prompt": "Check all open Bitbucket PRs for approvals. If a PR has at least 2 approvals and the corresponding Jira ticket is still in \"Code Review\", transition it to \"Ready for QA\" and send a Slack notification.\n\nCredentials are in /Users/alexroth/projects/agora/ai-services/.env \u2014 load them with:\n  source /Users/alexroth/projects/agora/ai-services/.env\n\nIMPORTANT: Never use python3 heredocs (python3 << 'EOF'). Always write Python scripts to a file using write_file tool, then run with: python3 /tmp/script.py\n\nStep 1 \u2014 fetch all open PRs and save to file:\n  curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" \\\n    \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests?state=OPEN&pagelen=50\" \\\n    -o /tmp/bb_prs.json\n  Use read_file to read /tmp/bb_prs.json and extract all PR ids and titles.\n\nStep 2 \u2014 for each PR, fetch full details to check approvals:\n  curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" \\\n    \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests/{pr_id}\" \\\n    -o /tmp/bb_pr_{pr_id}.json\n\n  Use write_file to write /tmp/check_approvals.py that:\n  - Reads /tmp/bb_pr_{pr_id}.json\n  - Counts participants where approved == true\n  - If >= 2 approvals, extracts the Jira key from the branch name (pattern ATP-\\d+ or BACKOFF-\\d+)\n  - Prints: APPROVED|{jira_key}|{pr_url}|{pr_title}\n  Run: python3 /tmp/check_approvals.py\n\nStep 3 \u2014 for each PR with 2+ approvals, check if the Jira ticket is in \"Code Review\":\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" \\\n    \"https://14west.atlassian.net/rest/api/3/issue/{jira_key}?fields=status\" \\\n    -o /tmp/jira_{jira_key}.json\n  Read the file and check if status.name == \"Code Review\".\n  If yes, transition to \"Ready for QA\" (transition id 2):\n  curl -s -u \"$JIRA_EMAIL:$JIRA_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n    \"https://14west.atlassian.net/rest/api/3/issue/{jira_key}/transitions\" \\\n    -d '{\"transition\":{\"id\":\"2\"}}' -o /dev/null\n\nStep 4 \u2014 send a Slack notification for each ticket transitioned:\n  hermes send -t \"slack:C0BFN5NA34N\" \"\ud83c\udf89 *{jira_key}*: {pr_title}\\n2+ approvals \u2014 moved to Ready for QA!\\nPR: {pr_url}\"\n\nIf no PRs have 2+ approvals with tickets in Code Review, exit silently with no output.\n",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "provider_snapshot": "custom",
+      "model_snapshot": "anthropic/claude-sonnet-4-6",
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "interval",
+        "minutes": 120,
+        "display": "every 120m"
+      },
+      "schedule_display": "every 120m",
+      "repeat": {
+        "times": null,
+        "completed": 40
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-07-14T09:34:20.529221-04:00",
+      "next_run_at": "2026-07-17T12:42:42.101153-04:00",
+      "last_run_at": "2026-07-17T09:07:06.671115-04:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "local",
+      "origin": null,
+      "enabled_toolsets": [
+        "terminal",
+        "file"
+      ],
+      "workdir": null,
+      "fire_claim": null
+    },
+    {
+      "id": "032ad05ec2bc",
+      "name": "bitbucket-sync-with-main",
+      "prompt": "Sync all open Hermes-created Bitbucket PRs with main. For each Hermes PR whose branch is behind main, merge main into it and push. If there's a merge conflict, comment on the PR and notify Slack.\n\nCredentials are in /Users/alexroth/projects/agora/ai-services/.env \u2014 load them with:\n  source /Users/alexroth/projects/agora/ai-services/.env\n\nIMPORTANT: Never use python3 heredocs (python3 << 'EOF'). Always write Python scripts to a file using write_file tool, then run with: python3 /tmp/script.py\n\nStep 1 \u2014 fetch all open PRs and save to file:\n  curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" \\\n    \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests?state=OPEN&pagelen=50\" \\\n    -o /tmp/bb_prs.json\n\n  Use write_file to write /tmp/filter_hermes_prs.py that:\n  - Reads /tmp/bb_prs.json\n  - Filters PRs where title starts with \"[Hermes]\" or description contains \"[hermes-created]\"\n  - Prints: {pr_id}|{source_branch}|{pr_url}\n  Run: python3 /tmp/filter_hermes_prs.py\n\nStep 2 \u2014 fetch and update main:\n  cd /Users/alexroth/projects/agora/af-hermes\n  git fetch origin\n\nStep 3 \u2014 for each Hermes PR, check if branch is behind main and sync if needed:\n  git log --oneline origin/{source_branch}..origin/main\n  If output is empty, branch is up to date \u2014 skip.\n  If output has commits, branch is behind \u2014 merge main in:\n\n  git worktree add /tmp/sync-wt-{source_branch} origin/{source_branch}\n  cd /tmp/sync-wt-{source_branch}\n  git merge origin/main --no-edit\n\n  If merge succeeds (exit 0):\n    git push origin HEAD:{source_branch}\n    echo \"Synced {source_branch} with main\"\n\n  If merge fails (conflict):\n    git merge --abort\n    Comment on the PR:\n    curl -s -u \"$JIRA_EMAIL:$BITBUCKET_API_TOKEN\" -H \"Content-Type: application/json\" -X POST \\\n      \"https://api.bitbucket.org/2.0/repositories/14west/agora-frontends/pullrequests/{pr_id}/comments\" \\\n      -d '{\"content\":{\"raw\":\"\u26a0\ufe0f Hermes could not automatically sync this branch with main due to merge conflicts. Manual resolution required.\"}}' \\\n      -o /dev/null\n    hermes send -t \"slack:C0BFN5NA34N\" \"\u26a0\ufe0f Merge conflict: *{source_branch}* could not be synced with main \u2014 manual resolution needed.\\nPR: {pr_url}\"\n\n  Clean up worktree:\n  cd /Users/alexroth/projects/agora/af-hermes\n  git worktree remove /tmp/sync-wt-{source_branch} --force 2>/dev/null || true\n\nStep 4 \u2014 if any branches were synced, send a Slack notification:\n  hermes send -t \"slack:C0BFN5NA34N\" \"\ud83d\udd04 Synced {N} Hermes PR branches with main:\\n{list of branch names}\"\n\nIf all branches are already up to date, exit silently with no output.\n",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "provider_snapshot": "custom",
+      "model_snapshot": "anthropic/claude-sonnet-4-6",
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "interval",
+        "minutes": 120,
+        "display": "every 120m"
+      },
+      "schedule_display": "every 120m",
+      "repeat": {
+        "times": null,
+        "completed": 25
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-07-14T10:47:00.110737-04:00",
+      "next_run_at": "2026-07-17T12:18:33.812180-04:00",
+      "last_run_at": "2026-07-17T10:18:33.812180-04:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "local",
+      "origin": null,
+      "enabled_toolsets": [
+        "terminal",
+        "file"
+      ],
+      "workdir": null,
+      "fire_claim": null
+    }
+  ],
+  "updated_at": "2026-07-17T10:42:42.101474-04:00"
+}

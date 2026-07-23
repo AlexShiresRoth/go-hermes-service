@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hermes — Ticket Creation Flow</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #020617; color: #e2e8f0; font-family: 'JetBrains Mono', monospace; padding: 40px 20px; min-height: 100vh; }
+  h1 { text-align: center; font-size: 22px; color: #f8fafc; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #22d3ee; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.3)} }
+  .subtitle { text-align: center; font-size: 11px; color: #64748b; margin-bottom: 32px; }
+  .diagram-wrap { background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 24px; max-width: 900px; margin: 0 auto 32px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; max-width: 900px; margin: 0 auto; }
+  .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 16px; }
+  .card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .card-dot.cyan { background: #22d3ee; } .card-dot.emerald { background: #34d399; } .card-dot.violet { background: #a78bfa; }
+  .card h3 { font-size: 11px; color: #cbd5e1; font-weight: 600; }
+  .card ul { list-style: none; } .card li { font-size: 10px; color: #64748b; line-height: 1.8; }
+  footer { text-align: center; font-size: 10px; color: #334155; margin-top: 24px; }
+</style>
+</head>
+<body>
+<h1><div class="dot"></div>Hermes — Ticket Creation Flow</h1>
+<p class="subtitle">How to label Jira tickets so Hermes picks them up automatically</p>
+
+<div class="diagram-wrap">
+<svg viewBox="0 0 860 820" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto">
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+    </pattern>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#475569"/>
+    </marker>
+    <marker id="arr-cyan" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#22d3ee"/>
+    </marker>
+    <marker id="arr-emerald" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#34d399"/>
+    </marker>
+    <marker id="arr-violet" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arr-amber" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#fbbf24"/>
+    </marker>
+  </defs>
+  <rect width="860" height="820" fill="url(#grid)"/>
+
+  <!-- START -->
+  <rect x="330" y="20" width="200" height="44" rx="22" fill="#0f172a" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="430" y="46" text-anchor="middle" fill="#22d3ee" font-size="12" font-family="JetBrains Mono">START: Create Jira Ticket</text>
+
+  <!-- Arrow down -->
+  <line x1="430" y1="64" x2="430" y2="100" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Decision: Story/Task/Bug or Bug Subtask? -->
+  <polygon points="430,104 580,148 430,192 280,148" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="430" y="144" text-anchor="middle" fill="#fbbf24" font-size="11" font-family="JetBrains Mono">Story / Task / Bug</text>
+  <text x="430" y="158" text-anchor="middle" fill="#fbbf24" font-size="11" font-family="JetBrains Mono">or Bug Subtask?</text>
+
+  <!-- Left branch: Story/Task/Bug -->
+  <line x1="280" y1="148" x2="140" y2="148" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="210" y="138" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="JetBrains Mono">Story/Task/Bug</text>
+
+  <!-- Right branch: Bug Subtask -->
+  <line x1="580" y1="148" x2="720" y2="148" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="650" y="138" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="JetBrains Mono">Bug Subtask</text>
+
+  <!-- LEFT PATH: Story/Task/Bug -->
+  <!-- Box: Set status To Do -->
+  <rect x="40" y="188" width="200" height="44" rx="6" fill="#083344" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="140" y="208" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">Set Status:</text>
+  <text x="140" y="222" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">📋 To Do</text>
+
+  <line x1="140" y1="232" x2="140" y2="268" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Box: Add ai_ready label -->
+  <rect x="40" y="268" width="200" height="44" rx="6" fill="#083344" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="140" y="288" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">Add Label:</text>
+  <text x="140" y="302" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">🏷️ ai_ready</text>
+
+  <line x1="140" y1="312" x2="140" y2="348" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Box: Hermes picks up (cron 1) -->
+  <rect x="40" y="348" width="200" height="54" rx="6" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="140" y="368" text-anchor="middle" fill="#34d399" font-size="11" font-family="JetBrains Mono">⚙️ Cron: jira-ai-ready</text>
+  <text x="140" y="382" text-anchor="middle" fill="#34d399" font-size="10" font-family="JetBrains Mono">picks up ticket daily @ 9AM</text>
+  <text x="140" y="394" text-anchor="middle" fill="#34d399" font-size="10" font-family="JetBrains Mono">branches off main</text>
+
+  <!-- RIGHT PATH: Bug Subtask -->
+  <!-- Box: Create under parent ticket -->
+  <rect x="620" y="108" width="200" height="54" rx="6" fill="#083344" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="720" y="128" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">Create under parent</text>
+  <text x="720" y="142" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">ticket (e.g. ATP-3862)</text>
+  <text x="720" y="156" text-anchor="middle" fill="#22d3ee" font-size="10" font-family="JetBrains Mono">issuetype: Bug Subtask</text>
+
+  <line x1="720" y1="162" x2="720" y2="198" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Box: Set status To Do -->
+  <rect x="620" y="198" width="200" height="44" rx="6" fill="#083344" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="720" y="218" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">Set Status:</text>
+  <text x="720" y="232" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">📋 To Do</text>
+
+  <line x1="720" y1="242" x2="720" y2="278" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Box: Add ai_ready label -->
+  <rect x="620" y="278" width="200" height="44" rx="6" fill="#083344" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="720" y="298" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">Add Label:</text>
+  <text x="720" y="312" text-anchor="middle" fill="#22d3ee" font-size="11" font-family="JetBrains Mono">🏷️ ai_ready</text>
+
+  <line x1="720" y1="322" x2="720" y2="358" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Box: Hermes picks up (cron 2) -->
+  <rect x="620" y="358" width="200" height="64" rx="6" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="720" y="378" text-anchor="middle" fill="#34d399" font-size="11" font-family="JetBrains Mono">⚙️ Cron: jira-ai-ready</text>
+  <text x="720" y="392" text-anchor="middle" fill="#34d399" font-size="11" font-family="JetBrains Mono">-bugfix</text>
+  <text x="720" y="406" text-anchor="middle" fill="#34d399" font-size="10" font-family="JetBrains Mono">picks up daily @ 9AM</text>
+  <text x="720" y="418" text-anchor="middle" fill="#34d399" font-size="10" font-family="JetBrains Mono">branches off parent</text>
+
+  <!-- MERGE: Both paths lead to QE Review -->
+  <!-- Left arrow down from cron box -->
+  <line x1="140" y1="402" x2="140" y2="520" stroke="#475569" stroke-width="1.5"/>
+  <line x1="140" y1="520" x2="380" y2="520" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Right arrow down from cron box -->
+  <line x1="720" y1="422" x2="720" y2="520" stroke="#475569" stroke-width="1.5"/>
+  <line x1="720" y1="520" x2="480" y2="520" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- QE RETRY SECTION -->
+  <!-- Decision: QE finds bug? -->
+  <polygon points="430,524 570,558 430,592 290,558" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="430" y="554" text-anchor="middle" fill="#fbbf24" font-size="11" font-family="JetBrains Mono">PR merged &amp; QE</text>
+  <text x="430" y="568" text-anchor="middle" fill="#fbbf24" font-size="11" font-family="JetBrains Mono">finds a bug?</text>
+
+  <!-- No path -->
+  <line x1="570" y1="558" x2="680" y2="558" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="622" y="548" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="JetBrains Mono">No</text>
+  <rect x="680" y="536" width="140" height="44" rx="22" fill="#0f172a" stroke="#34d399" stroke-width="1.5"/>
+  <text x="750" y="556" text-anchor="middle" fill="#34d399" font-size="11" font-family="JetBrains Mono">✅ Done!</text>
+  <text x="750" y="570" text-anchor="middle" fill="#34d399" font-size="10" font-family="JetBrains Mono">Ticket → Done</text>
+
+  <!-- Yes path: QE retry -->
+  <line x1="430" y1="592" x2="430" y2="628" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="448" y="614" fill="#94a3b8" font-size="10" font-family="JetBrains Mono">Yes</text>
+
+  <!-- Box: Move ticket back to To Do -->
+  <rect x="280" y="628" width="300" height="54" rx="6" fill="#083344" stroke="#a78bfa" stroke-width="1.5"/>
+  <text x="430" y="648" text-anchor="middle" fill="#a78bfa" font-size="11" font-family="JetBrains Mono">Move ticket back to</text>
+  <text x="430" y="662" text-anchor="middle" fill="#a78bfa" font-size="11" font-family="JetBrains Mono">📋 To Do + add 🏷️ ai_ready</text>
+  <text x="430" y="674" text-anchor="middle" fill="#a78bfa" font-size="10" font-family="JetBrains Mono">(same ticket, no new ticket needed)</text>
+
+  <line x1="430" y1="682" x2="430" y2="718" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Box: Hermes retries on same branch -->
+  <rect x="280" y="718" width="300" height="54" rx="6" fill="#4c1d95" stroke="#a78bfa" stroke-width="1.5"/>
+  <text x="430" y="738" text-anchor="middle" fill="#a78bfa" font-size="11" font-family="JetBrains Mono">⚙️ Hermes retries</text>
+  <text x="430" y="752" text-anchor="middle" fill="#a78bfa" font-size="11" font-family="JetBrains Mono">on existing branch + PR</text>
+  <text x="430" y="766" text-anchor="middle" fill="#a78bfa" font-size="10" font-family="JetBrains Mono">no new PR created</text>
+
+  <!-- Legend -->
+  <rect x="20" y="760" width="220" height="48" rx="6" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+  <text x="30" y="778" fill="#64748b" font-size="9" font-family="JetBrains Mono">LEGEND</text>
+  <rect x="30" y="786" width="10" height="10" rx="2" fill="#083344" stroke="#22d3ee" stroke-width="1"/>
+  <text x="45" y="796" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">Dev action (you)</text>
+  <rect x="120" y="786" width="10" height="10" rx="2" fill="#064e3b" stroke="#34d399" stroke-width="1"/>
+  <text x="135" y="796" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">Hermes cron</text>
+  <polygon points="35,805 40,800 45,805" fill="#0f172a" stroke="#fbbf24" stroke-width="1"/>
+  <text x="50" y="808" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">Decision</text>
+  <rect x="120" y="800" width="10" height="10" rx="2" fill="#4c1d95" stroke="#a78bfa" stroke-width="1"/>
+  <text x="135" y="810" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">QE retry flow</text>
+</svg>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <div class="card-header"><div class="card-dot cyan"></div><h3>Story / Task / Bug</h3></div>
+    <ul>
+      <li>• issuetype: Story, Task, or Bug</li>
+      <li>• Status: To Do</li>
+      <li>• Label: ai_ready</li>
+      <li>• Picked up by: jira-ai-ready</li>
+      <li>• Branch: off main</li>
+      <li>• PR target: main</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-dot emerald"></div><h3>Bug Subtask</h3></div>
+    <ul>
+      <li>• issuetype: Bug Subtask</li>
+      <li>• Must have a parent ticket</li>
+      <li>• Status: To Do</li>
+      <li>• Label: ai_ready</li>
+      <li>• Picked up by: jira-ai-ready-bugfix</li>
+      <li>• Branch: off parent branch</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-dot violet"></div><h3>QE Retry</h3></div>
+    <ul>
+      <li>• Same ticket (no new ticket)</li>
+      <li>• Move back to: To Do</li>
+      <li>• Re-add label: ai_ready</li>
+      <li>• Hermes fixes on same branch</li>
+      <li>• Existing PR auto-updates</li>
+      <li>• Repeat until QE satisfied</li>
+    </ul>
+  </div>
+</div>
+<footer>Hermes Agent — Agora Frontends Automation</footer>
+</body>
+</html>
